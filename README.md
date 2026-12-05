@@ -1,1130 +1,278 @@
+<div align="center">
 
+# 🚘 Vehicle Management API
 
-\# Vehicle Management API
+**A RESTful vehicle inventory service built with FastAPI and PostgreSQL.**
 
+![Python](https://img.shields.io/badge/Python-3.13-3776AB?style=flat-square&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-REST_API-009688?style=flat-square&logo=fastapi&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Database-4169E1?style=flat-square&logo=postgresql&logoColor=white)
+![Supabase](https://img.shields.io/badge/Supabase-Hosting-3FCF8E?style=flat-square&logo=supabase&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-55_passed_locally-2EA44F?style=flat-square)
 
+[Overview](#overview) · [Quick Start](#quick-start) · [API Reference](#api-reference) · [Testing](#testing) · [Design Decisions](#design-decisions)
 
-A RESTful web service for managing vehicle records, built using Python,
+</div>
 
-FastAPI, and PostgreSQL.
+---
 
+## Overview
 
+A lightweight backend for creating, retrieving, updating, and deleting vehicle records. The service combines a typed HTTP API with persistent relational storage, database-enforced identifier uniqueness, and automated testing.
 
-The application supports persistent CRUD operations, case-insensitive
+| Capability | Implementation |
+| --- | --- |
+| 🔄 Vehicle management | Five CRUD endpoints |
+| 🗄️ Persistence | PostgreSQL, hosted on Supabase during development |
+| 🔒 Data integrity | Case-insensitive VIN uniqueness and parameterized SQL |
+| 💵 Monetary precision | Python `Decimal` and PostgreSQL `NUMERIC` |
+| 🛡️ Input validation | Pydantic with structured JSON errors |
+| 🧪 Automated testing | 33 unit tests and 22 component tests |
+| 📖 API documentation | Interactive Swagger UI and OpenAPI specification |
 
-VIN uniqueness, request validation, structured error responses, and
+## Architecture
 
-automated unit and component testing.
-
-
-
-\## Features
-
-
-
-\- Create, retrieve, update, and delete vehicle records.
-
-\- Persistent storage using PostgreSQL.
-
-\- Case-insensitive VIN uniqueness and lookups.
-
-\- Request validation using Pydantic.
-
-\- Decimal-based monetary values to preserve financial precision.
-
-\- Parameterized SQL queries to prevent SQL injection.
-
-\- Automatic transaction management and connection cleanup.
-
-\- JSON-formatted error responses.
-
-\- Interactive API documentation through Swagger UI.
-
-\- 55 automated unit and component tests.
-
-
-
-\## Technology Stack
-
-
-
-| Technology | Purpose |
-
-|---|---|
-
-| Python 3.13 | Programming language |
-
-| FastAPI | REST API framework |
-
-| PostgreSQL | Relational database |
-
-| Supabase | Managed PostgreSQL hosting |
-
-| Psycopg 3 | PostgreSQL database driver |
-
-| Pydantic | Data modeling and validation |
-
-| Uvicorn | ASGI web server |
-
-| Pytest | Automated testing |
-
-| HTTPX | HTTP component testing |
-
-| Python-dotenv | Environment configuration |
-
-
-
-\## Architecture
-
-
-
-The application separates HTTP request handling, data validation,
-
-database operations, and connection management into distinct modules.
-
-
-
-```text
-
-Client / Swagger UI
-
-&#x20;       |
-
-&#x20;       v
-
-&#x20;    main.py
-
-&#x20; HTTP endpoints
-
-&#x20; Error handling
-
-&#x20;       |
-
-&#x20;       v
-
-&#x20;    models.py
-
-&#x20; Data validation
-
-&#x20;       |
-
-&#x20;       v
-
-&#x20;  repository.py
-
-&#x20; Database operations
-
-&#x20;       |
-
-&#x20;       v
-
-&#x20;   database.py
-
-&#x20; Connection management
-
-&#x20;       |
-
-&#x20;       v
-
-&#x20;   PostgreSQL
-
+```mermaid
+flowchart TD
+    A[Client / Swagger UI] --> B[FastAPI · main.py]
+    B --> C[Pydantic · models.py]
+    B --> D[Repository · repository.py]
+    D --> E[Connection management · database.py]
+    E --> F[(PostgreSQL)]
 ```
 
+HTTP handling, validation, SQL operations, and connection management are separated to make the service easier to maintain and test.
 
-
-This separation of responsibilities improves maintainability,
-
-testability, and extensibility.
-
-
-
-\## Project Structure
-
-
+<details>
+<summary><strong>📁 Project structure</strong></summary>
 
 ```text
-
-apollo-vehicle-api/
-
-├── main.py
-
-├── models.py
-
-├── repository.py
-
-├── database.py
-
-├── schema.sql
-
-├── requirements.txt
-
-├── .env.example
-
+vehicle-management-api/
+├── main.py               # HTTP routes and error handling
+├── models.py             # Vehicle model and validation
+├── repository.py         # Database CRUD operations
+├── database.py           # Connection management
+├── schema.sql            # Database initialization
+├── requirements.txt      # Pinned dependencies
+├── .env.example          # Environment configuration template
 ├── .gitignore
-
 ├── README.md
-
 └── tests/
-
-&#x20;   ├── test\_models.py
-
-&#x20;   └── test\_api.py
-
+    ├── test_models.py    # Unit tests
+    └── test_api.py       # Component tests
 ```
 
+</details>
 
+## Quick Start
 
-| File | Responsibility |
+**Prerequisites:** Python 3.13, Git, pip, and access to a PostgreSQL database. A local PostgreSQL instance or hosted service such as Supabase can be used.
 
-|---|---|
+### 1. Clone and install
 
-| main.py | API endpoints and HTTP error handling |
-
-| models.py | Vehicle data model and validation rules |
-
-| repository.py | Parameterized SQL queries and CRUD operations |
-
-| database.py | Database connection management |
-
-| schema.sql | Database schema and uniqueness constraints |
-
-| requirements.txt | Python dependencies |
-
-| .env.example | Environment configuration template |
-
-| test\_models.py | Unit tests for data validation |
-
-| test\_api.py | API and database component tests |
-
-
-
-\## Getting Started
-
-
-
-\### Prerequisites
-
-
-
-\- Python 3.13 (the version used during development)
-
-\- PostgreSQL or a hosted PostgreSQL service such as Supabase
-
-\- Git
-
-\- pip
-
-
-
-\### 1. Clone the Repository
-
-
+**Unix / macOS**
 
 ```bash
-
-git clone <repository-url>
-
-cd apollo-vehicle-api
-
-```
-
-
-
-\### 2. Create a Virtual Environment
-
-
-
-Unix/macOS:
-
-
-
-```bash
-
+git clone https://github.com/ciskander2/vehicle-management-api.git
+cd vehicle-management-api
 python3 -m venv .venv
-
 source .venv/bin/activate
-
-```
-
-
-
-Windows Command Prompt:
-
-
-
-```cmd
-
-py -m venv .venv
-
-.venv\\Scripts\\activate
-
-```
-
-
-
-\### 3. Install Dependencies
-
-
-
-```bash
-
 python -m pip install -r requirements.txt
-
-```
-
-
-
-\### 4. Configure the Database
-
-
-
-Create a PostgreSQL database or provision a hosted PostgreSQL
-
-database through Supabase.
-
-
-
-Execute the SQL statements in schema.sql against the database.
-
-
-
-For a local PostgreSQL instance with psql installed:
-
-
-
-```bash
-
-psql "$DATABASE\_URL" -f schema.sql
-
-```
-
-
-
-For Supabase, execute the contents of schema.sql using the
-
-SQL Editor in the project dashboard.
-
-
-
-\### 5. Configure Environment Variables
-
-
-
-Create a .env file using the provided template.
-
-
-
-Unix/macOS:
-
-
-
-```bash
-
 cp .env.example .env
-
 ```
 
-
-
-Windows:
-
-
+<details>
+<summary><strong>Windows Command Prompt instructions</strong></summary>
 
 ```cmd
-
+git clone https://github.com/ciskander2/vehicle-management-api.git
+cd vehicle-management-api
+py -3.13 -m venv .venv
+.venv\Scripts\activate
+python -m pip install -r requirements.txt
 copy .env.example .env
-
 ```
 
+</details>
 
+### 2. Configure PostgreSQL
 
-Set DATABASE\_URL to your PostgreSQL connection string:
+Create a database and edit `.env` with its connection string:
 
-
-
-```text
-
-DATABASE\_URL=postgresql://username:password@host:5432/database\_name
-
+```dotenv
+DATABASE_URL=postgresql://username:password@localhost:5432/database_name
 ```
 
+Initialize the schema using either option:
 
-
-When using Supabase, the session pooler connection string can
-
-be used for networks that do not support direct IPv6 connections.
-
-
-
-Special characters in connection-string passwords must be
-
-URL-encoded.
-
-
-
-Database credentials must not be committed to version control.
-
-
-
-\### 6. Run the Application
-
-
+- **Local PostgreSQL:** run the command below with `psql` installed, replacing the example connection string with your database credentials.
+- **Supabase:** execute [`schema.sql`](schema.sql) in the SQL Editor and use your PostgreSQL connection string in `.env`. The session pooler is an option for IPv4-only networks.
 
 ```bash
+psql 'postgresql://username:password@localhost:5432/database_name' -v ON_ERROR_STOP=1 -f schema.sql
+```
 
+URL-encode special characters in connection-string passwords. Never commit `.env` or real credentials.
+
+### 3. Launch the API
+
+```bash
 python -m uvicorn main:app --port 8001
-
 ```
 
+| Resource | Local URL |
+| --- | --- |
+| API | http://localhost:8001/vehicle |
+| Interactive Swagger UI | http://localhost:8001/docs |
+| OpenAPI specification | http://localhost:8001/openapi.json |
 
+For development, add `--reload` to the Uvicorn command.
 
-For development with automatic reloading:
+## API Reference
 
+| Method | Endpoint | Description | Success |
+| --- | --- | --- | --- |
+| `GET` | `/vehicle` | Retrieve all vehicles | `200 OK` |
+| `POST` | `/vehicle` | Create a vehicle | `201 Created` |
+| `GET` | `/vehicle/{vin}` | Retrieve a vehicle | `200 OK` |
+| `PUT` | `/vehicle/{vin}` | Replace vehicle attributes | `200 OK` |
+| `DELETE` | `/vehicle/{vin}` | Delete a vehicle | `204 No Content` |
 
+VIN lookups are case-insensitive. An empty collection returns `[]`; successful deletion returns no response body.
 
-```bash
+### Example request
 
-python -m uvicorn main:app --reload --port 8001
-
-```
-
-
-
-The application will be available at:
-
-
-
-\- API: http://localhost:8001
-
-\- Swagger UI: http://localhost:8001/docs
-
-\- OpenAPI specification: http://localhost:8001/openapi.json
-
-
-
-\## Database Schema
-
-
-
-The vehicle table contains the following attributes:
-
-
-
-| Attribute | PostgreSQL Type | Description |
-
-|---|---|---|
-
-| vin | TEXT | Unique vehicle identifier |
-
-| manufacturer\_name | TEXT | Vehicle manufacturer |
-
-| description | TEXT | Vehicle description |
-
-| horsepower | INTEGER | Engine horsepower |
-
-| model\_name | TEXT | Vehicle model |
-
-| model\_year | INTEGER | Vehicle model year |
-
-| purchase\_price | NUMERIC(12,2) | Vehicle purchase price |
-
-| fuel\_type | TEXT | Vehicle fuel type |
-
-
-
-VIN serves as the primary key.
-
-
-
-An additional unique index on LOWER(vin) enforces
-
-case-insensitive uniqueness at the database level.
-
-
-
-This prevents identifiers such as ABC123 and abc123 from
-
-being stored as separate vehicles.
-
-
-
-The purchase price uses NUMERIC(12,2) in PostgreSQL and Decimal
-
-in Python to avoid floating-point precision errors.
-
-
-
-\## API Endpoints
-
-
-
-| Method | Endpoint | Description | Success Status |
-
-|---|---|---|---|
-
-| GET | /vehicle | Retrieve all vehicles | 200 OK |
-
-| POST | /vehicle | Create a vehicle | 201 Created |
-
-| GET | /vehicle/{vin} | Retrieve a specific vehicle | 200 OK |
-
-| PUT | /vehicle/{vin} | Update an existing vehicle | 200 OK |
-
-| DELETE | /vehicle/{vin} | Delete a vehicle | 204 No Content |
-
-
-
-VIN lookups are case-insensitive.
-
-
-
-\### Example Vehicle
-
-
+Save the following as `vehicle.json` if you want to try the command-line examples:
 
 ```json
-
 {
-
-&#x20; "vin": "1HGCM82633A004352",
-
-&#x20; "manufacturer\_name": "Honda",
-
-&#x20; "description": "Four-door sedan",
-
-&#x20; "horsepower": 192,
-
-&#x20; "model\_name": "Accord",
-
-&#x20; "model\_year": 2023,
-
-&#x20; "purchase\_price": "28500.00",
-
-&#x20; "fuel\_type": "Gasoline"
-
+  "vin": "1HGCM82633A004352",
+  "manufacturer_name": "Honda",
+  "description": "Four-door sedan",
+  "horsepower": 192,
+  "model_name": "Accord",
+  "model_year": 2023,
+  "purchase_price": "28500.00",
+  "fuel_type": "Gasoline"
 }
-
 ```
 
-
-
-Purchase prices are serialized as JSON strings to preserve
-
-decimal precision.
-
-
-
-\### Create a Vehicle
-
-
+### Try the complete CRUD workflow
 
 ```bash
+# Create
+curl -i -X POST http://localhost:8001/vehicle \
+  -H 'Content-Type: application/json' -d @vehicle.json
 
-curl -X POST http://localhost:8001/vehicle \\
-
-&#x20; -H "Content-Type: application/json" \\
-
-&#x20; -d '{
-
-&#x20;   "vin": "1HGCM82633A004352",
-
-&#x20;   "manufacturer\_name": "Honda",
-
-&#x20;   "description": "Four-door sedan",
-
-&#x20;   "horsepower": 192,
-
-&#x20;   "model\_name": "Accord",
-
-&#x20;   "model\_year": 2023,
-
-&#x20;   "purchase\_price": "28500.00",
-
-&#x20;   "fuel\_type": "Gasoline"
-
-&#x20; }'
-
-```
-
-
-
-Expected status: 201 Created.
-
-
-
-\### Retrieve All Vehicles
-
-
-
-```bash
-
+# List all vehicles
 curl -i http://localhost:8001/vehicle
 
+# Retrieve a vehicle (case-insensitive VIN)
+curl -i http://localhost:8001/vehicle/1hgcm82633a004352
+
+# Update: edit vehicle.json first, keeping the same VIN
+curl -i -X PUT http://localhost:8001/vehicle/1HGCM82633A004352 \
+  -H 'Content-Type: application/json' -d @vehicle.json
+
+# Delete
+curl -i -X DELETE http://localhost:8001/vehicle/1HGCM82633A004352
 ```
 
-
-
-Expected status: 200 OK.
-
-
-
-Returns an array of vehicle records, or an empty array when
-
-no records exist.
-
-
-
-\### Retrieve a Specific Vehicle
-
-
-
-```bash
-
-curl -i http://localhost:8001/vehicle/1HGCM82633A004352
-
-```
-
-
-
-Expected status: 200 OK.
-
-
-
-\### Update a Vehicle
-
-
-
-```bash
-
-curl -X PUT http://localhost:8001/vehicle/1HGCM82633A004352 \\
-
-&#x20; -H "Content-Type: application/json" \\
-
-&#x20; -d '{
-
-&#x20;   "vin": "1HGCM82633A004352",
-
-&#x20;   "manufacturer\_name": "Honda",
-
-&#x20;   "description": "Four-door sedan",
-
-&#x20;   "horsepower": 192,
-
-&#x20;   "model\_name": "Accord",
-
-&#x20;   "model\_year": 2023,
-
-&#x20;   "purchase\_price": "26000.00",
-
-&#x20;   "fuel\_type": "Gasoline"
-
-&#x20; }'
-
-```
-
-
-
-Expected status: 200 OK.
-
-
-
-The VIN in the request body must match the VIN in the URL,
-
-ignoring case.
-
-
-
-\### Delete a Vehicle
-
-
-
-```bash
-
-curl -i -X DELETE \\
-
-&#x20; http://localhost:8001/vehicle/1HGCM82633A004352
-
-```
-
-
-
-Expected status: 204 No Content.
-
-
-
-A successful deletion returns an empty response body.
-
-
-
-\## Request Validation
-
-
-
-Incoming vehicle records are validated using Pydantic.
-
-
-
-Validation rules include:
-
-
-
-\- All eight vehicle attributes are required.
-
-\- Null attributes are rejected.
-
-\- String attributes must not be empty.
-
-\- Surrounding whitespace is removed from string attributes.
-
-\- Horsepower must be a nonnegative integer.
-
-\- Model year must be between 1886 and the following calendar year.
-
-\- Purchase price must be nonnegative.
-
-\- Purchase price is limited to 12 digits and two decimal places.
-
-\- Unexpected attributes are rejected.
-
-\- Duplicate VINs are rejected regardless of letter case.
-
-
-
-VIN validation currently requires a nonempty string rather than
-
-enforcing the complete international VIN specification.
-
-
-
-\## Error Handling
-
-
-
-The application distinguishes malformed JSON requests from
-
-semantically invalid vehicle data.
-
-
-
-| Status Code | Description |
-
-|---|---|
-
-| 400 Bad Request | Malformed JSON request |
-
-| 404 Not Found | Requested vehicle does not exist |
-
-| 422 Unprocessable Entity | Invalid vehicle attributes, duplicate VIN, or VIN mismatch |
-
-
-
-\### Malformed JSON
-
-
-
-Example response with HTTP status 400:
-
-
+Alternatively, execute all five operations from Swagger UI.
+
+## Data Model
+
+| Attribute | PostgreSQL type | Validation |
+| --- | --- | --- |
+| `vin` | `TEXT` | Required, nonempty, unique ignoring case |
+| `manufacturer_name` | `TEXT` | Required, nonempty |
+| `description` | `TEXT` | Required, nonempty |
+| `horsepower` | `INTEGER` | Nonnegative integer |
+| `model_name` | `TEXT` | Required, nonempty |
+| `model_year` | `INTEGER` | 1886 through the following calendar year |
+| `purchase_price` | `NUMERIC(12,2)` | Nonnegative, up to 12 digits and 2 decimal places |
+| `fuel_type` | `TEXT` | Required, nonempty |
+
+All attributes are required and non-null. Surrounding whitespace is stripped from strings, and unexpected fields are rejected. Purchase prices are serialized as JSON strings to preserve decimal precision.
+
+## Error Handling
+
+| Status | Scenario |
+| --- | --- |
+| `400 Bad Request` | Malformed JSON |
+| `404 Not Found` | Requested vehicle does not exist |
+| `422 Unprocessable Entity` | Invalid attributes, duplicate VIN, or URL/body VIN mismatch |
+
+Example validation error (`422`):
 
 ```json
-
 {
-
-&#x20; "detail": \[
-
-&#x20;   {
-
-&#x20;     "location": \["body", 7],
-
-&#x20;     "message": "JSON decode error",
-
-&#x20;     "type": "json\_invalid"
-
-&#x20;   }
-
-&#x20; ]
-
+  "detail": [
+    {
+      "location": ["body", "horsepower"],
+      "message": "Input should be greater than or equal to 0",
+      "type": "greater_than_equal"
+    }
+  ]
 }
-
 ```
 
-
-
-\### Invalid Vehicle Attributes
-
-
-
-Example response with HTTP status 422:
-
-
-
-```json
-
-{
-
-&#x20; "detail": \[
-
-&#x20;   {
-
-&#x20;     "location": \["body", "horsepower"],
-
-&#x20;     "message": "Input should be greater than or equal to 0",
-
-&#x20;     "type": "greater\_than\_equal"
-
-&#x20;   }
-
-&#x20; ]
-
-}
-
-```
-
-
-
-\### Duplicate VIN
-
-
-
-Example response with HTTP status 422:
-
-
-
-```json
-
-{
-
-&#x20; "detail": "A vehicle with this VIN already exists"
-
-}
-
-```
-
-
-
-\### Vehicle Not Found
-
-
-
-Example response with HTTP status 404:
-
-
-
-```json
-
-{
-
-&#x20; "detail": "Vehicle not found"
-
-}
-
-```
-
-
-
-\## Automated Testing
-
-
-
-The project includes 55 automated test cases covering data
-
-validation and API/database interactions.
-
-
-
-| Test Suite | Test Cases |
-
-|---|---:|
-
-| Unit tests | 33 |
-
-| Component tests | 22 |
-
-| Total | 55 |
-
-
-
-All 55 tests passed during development on Windows using
-
-Python 3.13.5.
-
-
-
-\### Run All Tests
-
-
+Malformed JSON produces a similar structured error with type `json_invalid` and status `400`. Other HTTP errors use a string in the `detail` field.
+
+## Testing
+
+| Suite | Tests | Scope |
+| --- | ---: | --- |
+| Unit | 33 | Vehicle model and validation |
+| Component | 22 | HTTP endpoints and PostgreSQL persistence |
+| **Total** | **55** | **All passed during development** |
 
 ```bash
-
+# Run everything
 python -m pytest -v
 
+# Unit tests only (no database required)
+python -m pytest tests/test_models.py -v
+
+# Component tests only
+python -m pytest tests/test_api.py -v
 ```
 
+Component tests use FastAPI's TestClient, so a separately running Uvicorn server is unnecessary. They require an initialized PostgreSQL database and valid `DATABASE_URL`. Tests generate randomized VINs and clean up their own records. Use a dedicated test database, not production data.
 
+Coverage includes successful CRUD operations, case-insensitive lookup and duplicate rejection, invalid payloads, malformed JSON, missing records, VIN mismatches, and preservation of records after rejected updates.
 
-\### Run Unit Tests Only
+**Verification:** all 55 tests passed on Windows with Python 3.13.5. A fresh Unix installation has not yet been verified.
 
+## Design Decisions
 
+| Decision | Rationale |
+| --- | --- |
+| FastAPI + Pydantic | Typed request models, validation, and generated API documentation |
+| PostgreSQL | Durable storage, transactional guarantees, and relational constraints |
+| Repository pattern | Keeps HTTP handling separate from persistence logic |
+| Unique index on `LOWER(vin)` | Enforces case-insensitive uniqueness even during concurrent inserts |
+| Parameterized SQL | Separates user-supplied values from executable SQL |
+| Connection context managers | Commit on success, roll back on failure, and close connections |
+| `Decimal` + `NUMERIC(12,2)` | Avoids binary floating-point errors for monetary values |
+| Environment-based configuration | Keeps database credentials outside source control |
 
-```bash
+### Assumptions and scope
 
-python -m pytest tests/test\_models.py -v
+- VIN is the natural primary key, supplied by the client on creation rather than generated by the server.
+- VIN is immutable; a PUT request replaces the other attributes and requires a matching VIN in its body.
+- VIN validation checks for a nonempty string rather than enforcing the full international VIN format.
+- Supabase provides managed PostgreSQL hosting but the application does not depend on Supabase-specific APIs.
+- The service is intended for local evaluation; authentication and authorization are not implemented.
 
-```
+### Future improvements
 
+Connection pooling, pagination, authentication, consistent error schemas, database migrations and additional database constraints, isolated test infrastructure, CI, containerization, and operational monitoring.
 
+---
 
-The unit tests verify valid vehicle creation, invalid values,
+<div align="center">
 
-null attributes, missing attributes, unexpected attributes,
+Built with Python, FastAPI & PostgreSQL.
 
-and whitespace normalization.
-
-
-
-These tests do not require a database connection.
-
-
-
-\### Run Component Tests Only
-
-
-
-```bash
-
-python -m pytest tests/test\_api.py -v
-
-```
-
-
-
-The component tests verify:
-
-
-
-\- Successful vehicle creation.
-
-\- Retrieval of all vehicles.
-
-\- Retrieval of individual vehicles.
-
-\- Case-insensitive VIN lookup.
-
-\- Case-insensitive duplicate VIN rejection.
-
-\- Persistent vehicle updates.
-
-\- Successful deletion with an empty response body.
-
-\- Missing vehicle handling.
-
-\- VIN mismatch handling.
-
-\- Malformed JSON handling.
-
-\- Invalid, null, and missing attribute handling.
-
-\- Preservation of existing records after rejected updates.
-
-
-
-Component tests require a configured PostgreSQL database
-
-with the schema already initialized.
-
-
-
-Tests generate randomized identifiers and clean up their own
-
-test records after execution.
-
-
-
-Use a dedicated development or testing database rather than
-
-a production database.
-
-
-
-A separately running Uvicorn server is not required because
-
-the tests use FastAPI's TestClient.
-
-
-
-\## Engineering Design Decisions
-
-
-
-\### FastAPI
-
-
-
-FastAPI was selected for its integration with Python type hints,
-
-automatic request validation, and generated OpenAPI documentation.
-
-
-
-\### PostgreSQL
-
-
-
-PostgreSQL provides persistent relational storage, transactional
-
-guarantees, decimal precision, and database-level uniqueness
-
-constraints.
-
-
-
-Supabase was used during development to simplify PostgreSQL
-
-hosting. The application is not dependent on Supabase-specific
-
-APIs and can connect to other PostgreSQL instances.
-
-
-
-\### Repository Pattern
-
-
-
-SQL operations are separated from HTTP endpoint logic.
-
-This keeps the API layer focused on request handling while
-
-centralizing database interactions.
-
-
-
-\### Transaction Management
-
-
-
-Psycopg connection context managers automatically commit
-
-successful transactions, roll back failed transactions, and
-
-close connections when operations complete.
-
-
-
-\### Parameterized SQL
-
-
-
-User-provided values are passed through query parameters rather
-
-than interpolated directly into SQL statements.
-
-
-
-This prevents user input from being interpreted as executable
-
-SQL syntax.
-
-
-
-\### Case-Insensitive VIN Uniqueness
-
-
-
-Uniqueness is enforced at the database level rather than relying
-
-solely on application-level checks. This prevents duplicate
-
-identifiers even when concurrent requests attempt to insert them.
-
-
-
-\### Identifier Management
-
-
-
-VIN is treated as the natural primary key of a vehicle.
-
-Clients provide the VIN when creating a vehicle, and the
-
-database enforces its uniqueness.
-
-
-
-VIN is immutable during updates. PUT replaces the vehicle's
-
-other attributes without changing its identifier.
-
-
-
-\### Monetary Precision
-
-
-
-Decimal and NUMERIC are used instead of floating-point types
-
-to preserve exact monetary values.
-
-
-
-\## Security Considerations
-
-
-
-\- Database credentials are loaded through environment variables.
-
-\- Private environment files are excluded from version control.
-
-\- SQL statements use parameterized queries.
-
-\- Request data is validated before database operations.
-
-\- Database constraints enforce identifier integrity.
-
-
-
-The service does not currently implement authentication or
-
-authorization. It is intended as a locally runnable coding
-
-exercise rather than an internet-facing production service.
-
-
-
-\## Limitations and Future Improvements
-
-
-
-Potential improvements for a production deployment include:
-
-
-
-\- Database connection pooling.
-
-\- Pagination for large vehicle collections.
-
-\- Authentication and authorization.
-
-\- Structured application logging and operational monitoring.
-
-\- Database migration tooling.
-
-\- Stronger VIN format validation.
-
-\- Consistent error-response schemas across all error categories.
-
-\- Dedicated automated testing infrastructure.
-
-\- More comprehensive database-level attribute constraints.
-
-\- Containerized development and deployment.
-
-\- Continuous integration for automated test execution.
-
-
-
-These features are intentionally outside the current implementation
-
-scope to keep the service focused on the core CRUD requirements.
-
-
-
+</div>
