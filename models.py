@@ -5,6 +5,10 @@ from decimal import Decimal
 from pydantic import BaseModel, Field, ConfigDict, field_validator
 
 
+VIN_PATTERN = r"^(?:[A-Za-z0-9]{1,17}|[A-Fa-f0-9]{32})$"
+VIN_MAX_LENGTH = 32
+
+
 def generate_vin() -> str:
     return uuid4().hex[:17].upper()
 
@@ -65,6 +69,6 @@ class VehicleCreate(VehicleAttributes):
 class Vehicle(VehicleAttributes):
     vin: str = Field(
         min_length=1,
-        max_length=17,
-        pattern=r"^[A-Za-z0-9]+$"
+        max_length=VIN_MAX_LENGTH,
+        pattern=VIN_PATTERN
     )

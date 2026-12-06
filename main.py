@@ -7,7 +7,13 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from psycopg.errors import UniqueViolation
 
-from models import Vehicle, VehicleCreate, generate_vin
+from models import (
+    Vehicle,
+    VehicleCreate,
+    generate_vin,
+    VIN_PATTERN,
+    VIN_MAX_LENGTH
+)
 import repository
 
 
@@ -22,8 +28,8 @@ VINPath = Annotated[
     str,
     Path(
         min_length=1,
-        max_length=17,
-        pattern=r"^[A-Za-z0-9]+$"
+        max_length=VIN_MAX_LENGTH,
+        pattern=VIN_PATTERN
     )
 ]
 

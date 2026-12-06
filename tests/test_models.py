@@ -219,3 +219,43 @@ def test_maximum_vin_length_accepted(valid_vehicle):
     vehicle = Vehicle(**valid_vehicle)
 
     assert len(vehicle.vin) == 17
+
+
+# Legacy VIN compatibility tests
+
+
+@pytest.mark.parametrize("vin", [
+    "A",
+    "ABC123",
+    "1HGCM82633A004352",
+    "A" * 32,
+    "a" * 32,
+    "0123456789ABCDEF0123456789abcdef"
+])
+def test_compatible_vin_formats(valid_vehicle, vin):
+    valid_vehicle["vin"] = vin
+
+    vehicle = Vehicle(**valid_vehicle)
+
+    assert vehicle.vin == vin
+
+
+@pytest.mark.parametrize("vin", [
+    "A" * 18,
+    "A" * 31,
+    "A" * 33,
+    "G" * 32,
+    "A" * 31 + "/"
+])
+def test_invalid_legacy_vin_formats(valid_vehicle, vin):
+    valid_vehicle["vin"] = vin
+
+    with pytest.raises(ValidationError):
+        Vehicle(**valid_vehicle)
+
+
+def test_creation_rejects_legacy_vin(valid_creation_data):
+    valid_creation_data["vin"] = "A" * 32
+
+    with pytest.raises(ValidationError):
+        VehicleCreate(**valid_creation_data)

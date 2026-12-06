@@ -1,11 +1,11 @@
 
-import json
 import pytest
 from uuid import uuid4
 from decimal import Decimal
 from fastapi.testclient import TestClient
 
 from main import app
+from models import Vehicle
 import main
 import repository
 
@@ -535,3 +535,101 @@ def test_maximum_horsepower(create_test_vehicle, vehicle_data):
 
     assert response.status_code == 201
     assert response.json()["horsepower"] == 2147483647
+
+
+# Legacy VIN compatibility regression tests
+
+
+@pytest.fixture
+def legacy_vehicle(vehicle_data):
+    vin = uuid4().hex.upper()
+
+    vehicle = Vehicle(
+        vin=vin,
+        **vehicle_data
+    )
+
+    repository.create_vehicle(vehicle)
+
+    try:
+        yield vehicle.model_dump(mode="json")
+    finally:
+        repository.delete_vehicle(vin)
+
+
+def test_legacy_vehicle_crud(client, legacy_vehicle):
+    vin = legacy_vehicle["vin"]
+
+    assert len(vin) == 32
+
+    # Verify the legacy vehicle appears in the collection.
+    response = client.get("/vehicle")
+
+    assert response.status_code == 200
+    assert any(
+        vehicle["vin"] == vin
+        for vehicle in response.json()
+    )
+
+    # Retrieve the legacy vehicle using its original VIN.
+    response = client.get(f"/vehicle/{vin}")
+
+    assert response.status_code == 200
+    assert response.json()["vin"] == vin
+
+    # Verify case-insensitive retrieval.
+    response = client.get(f"/vehicle/{vin.lower()}")
+
+    assert response.status_code == 200
+    assert response.json()["vin"] == vin
+
+    # Update the legacy vehicle.
+    updated = legacy_vehicle.copy()
+    updated["description"] = "Updated legacy vehicle"
+
+    response = client.put(
+        f"/vehicle/{vin.lower()}",
+        json=updated
+    )
+
+    assert response.status_code == 200
+    assert response.json()["vin"] == vin
+    assert response.json()["description"] == "Updated legacy vehicle"
+
+    # Verify the update persisted.
+    response = client.get(f"/vehicle/{vin}")
+
+    assert response.status_code == 200
+    assert response.json()["description"] == "Updated legacy vehicle"
+
+    # Delete the legacy vehicle.
+    response = client.delete(f"/vehicle/{vin.lower()}")
+
+    assert response.status_code == 204
+    assert response.content == b""
+
+    # Verify deletion.
+    response = client.get(f"/vehicle/{vin}")
+
+    assert response.status_code == 404
+
+
+def test_post_rejects_legacy_vin(client, vehicle_data):
+    vehicle_data["vin"] = uuid4().hex.upper()
+
+    response = client.post("/vehicle", json=vehicle_data)
+
+    assert response.status_code == 422
+    assert "detail" in response.json()
+
+
+@pytest.mark.parametrize("vin", [
+    "A" * 31,
+    "A" * 33,
+    "G" * 32
+])
+def test_invalid_legacy_vin_path(client, vin):
+    response = client.get(f"/vehicle/{vin}")
+
+    assert response.status_code == 422
+    assert "detail" in response.json()
