@@ -81,6 +81,20 @@ python -m pip install -r requirements.txt
 cp .env.example .env
 ```
 
+**Troubleshooting (Debian/Ubuntu only):** If creating
+the virtual environment fails with an
+`ensurepip is not available` error, install the
+matching Python venv package:
+
+```bash
+sudo apt update
+sudo apt install python3.13-venv
+```
+
+Then rerun `python3.13 -m venv .venv` and continue
+with the existing setup steps. These `apt` commands
+apply to Debian/Ubuntu, not macOS.
+
 <details>
 <summary><strong>Windows Command Prompt instructions</strong></summary>
 
