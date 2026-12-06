@@ -8,7 +8,7 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-REST_API-009688?style=flat-square&logo=fastapi&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Database-4169E1?style=flat-square&logo=postgresql&logoColor=white)
 ![Supabase](https://img.shields.io/badge/Supabase-Hosting-3FCF8E?style=flat-square&logo=supabase&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-55_passed_locally-2EA44F?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-64_passed_locally-2EA44F?style=flat-square)
 
 [Overview](#overview) · [Quick Start](#quick-start) · [API Reference](#api-reference) · [Testing](#testing) · [Design Decisions](#design-decisions)
 
@@ -27,7 +27,7 @@ A lightweight backend for creating, retrieving, updating, and deleting vehicle r
 | 🔒 Data integrity | Case-insensitive VIN uniqueness and parameterized SQL |
 | 💵 Monetary precision | Python `Decimal` and PostgreSQL `NUMERIC` |
 | 🛡️ Input validation | Pydantic with structured JSON errors |
-| 🧪 Automated testing | 33 unit tests and 22 component tests |
+| 🧪 Automated testing | 33 unit tests and 31 component tests |
 | 📖 API documentation | Interactive Swagger UI and OpenAPI specification |
 
 ## Architecture
@@ -49,7 +49,7 @@ HTTP handling, validation, SQL operations, and connection management are separat
 ```text
 vehicle-management-api/
 ├── main.py               # HTTP routes and error handling
-├── models.py             # Vehicle model and validation
+├── models.py             # Vehicle models and validation
 ├── repository.py         # Database CRUD operations
 ├── database.py           # Connection management
 ├── schema.sql            # Database initialization
@@ -138,7 +138,7 @@ For development, add `--reload` to the Uvicorn command.
 | `PUT` | `/vehicle/{vin}` | Replace vehicle attributes | `200 OK` |
 | `DELETE` | `/vehicle/{vin}` | Delete a vehicle | `204 No Content` |
 
-VIN lookups are case-insensitive. An empty collection returns `[]`; successful deletion returns no response body.
+On POST, omitting `vin` generates a 32-character uppercase UUID-based identifier, returned in the created record. A nonempty client-supplied VIN is also accepted. VIN lookups are case-insensitive. An empty collection returns `[]`; successful deletion returns no response body.
 
 ### Example request
 
@@ -156,6 +156,8 @@ Save the following as `vehicle.json` if you want to try the command-line example
   "fuel_type": "Gasoline"
 }
 ```
+
+To test server-assigned identifiers, omit the `vin` property from the example JSON and POST it. Use the returned VIN in subsequent URLs and include it in the PUT body. The workflow below uses a supplied VIN for reproducibility.
 
 ### Try the complete CRUD workflow
 
@@ -184,22 +186,22 @@ Alternatively, execute all five operations from Swagger UI.
 
 | Attribute | PostgreSQL type | Validation |
 | --- | --- | --- |
-| `vin` | `TEXT` | Required, nonempty, unique ignoring case |
+| `vin` | `TEXT` | Optional on POST (generated if omitted); required on PUT; nonempty and unique ignoring case |
 | `manufacturer_name` | `TEXT` | Required, nonempty |
 | `description` | `TEXT` | Required, nonempty |
-| `horsepower` | `INTEGER` | Nonnegative integer |
+| `horsepower` | `INTEGER` | Integer from 0 to 2,147,483,647 |
 | `model_name` | `TEXT` | Required, nonempty |
 | `model_year` | `INTEGER` | 1886 through the following calendar year |
 | `purchase_price` | `NUMERIC(12,2)` | Nonnegative, up to 12 digits and 2 decimal places |
 | `fuel_type` | `TEXT` | Required, nonempty |
 
-All attributes are required and non-null. Surrounding whitespace is stripped from strings, and unexpected fields are rejected. Purchase prices are serialized as JSON strings to preserve decimal precision.
+All attributes except VIN on POST are required; explicit null values are rejected. Surrounding whitespace is stripped from strings, and unexpected fields are rejected. Purchase prices are serialized as JSON strings to preserve decimal precision.
 
 ## Error Handling
 
 | Status | Scenario |
 | --- | --- |
-| `400 Bad Request` | Malformed JSON |
+| `400 Bad Request` | Unparseable request body, including malformed JSON and non-JSON plain text |
 | `404 Not Found` | Requested vehicle does not exist |
 | `422 Unprocessable Entity` | Invalid attributes, duplicate VIN, or URL/body VIN mismatch |
 
@@ -217,15 +219,15 @@ Example validation error (`422`):
 }
 ```
 
-Malformed JSON produces a similar structured error with type `json_invalid` and status `400`. Other HTTP errors use a string in the `detail` field.
+Malformed JSON produces a similar structured error with type `json_invalid` and status `400`. Unparseable plain-text request bodies also return `400`, with validation error types depending on the input. Other HTTP errors use a string in the `detail` field.
 
 ## Testing
 
 | Suite | Tests | Scope |
 | --- | ---: | --- |
-| Unit | 33 | Vehicle model and validation |
-| Component | 22 | HTTP endpoints and PostgreSQL persistence |
-| **Total** | **55** | **All passed during development** |
+| Unit | 33 | Vehicle models and validation |
+| Component | 31 | HTTP endpoints and PostgreSQL persistence |
+| **Total** | **64** | **All passed during development** |
 
 ```bash
 # Run everything
@@ -240,9 +242,9 @@ python -m pytest tests/test_api.py -v
 
 Component tests use FastAPI's TestClient, so a separately running Uvicorn server is unnecessary. They require an initialized PostgreSQL database and valid `DATABASE_URL`. Tests generate randomized VINs and clean up their own records. Use a dedicated test database, not production data.
 
-Coverage includes successful CRUD operations, case-insensitive lookup and duplicate rejection, invalid payloads, malformed JSON, missing records, VIN mismatches, and preservation of records after rejected updates.
+Coverage includes successful CRUD operations, case-insensitive lookup and duplicate rejection, invalid payloads, malformed JSON, missing records, VIN mismatches, server-generated identifiers and their uniqueness, CRUD with generated identifiers, unparseable plain-text requests, integer overflow rejection, and preservation of records after rejected updates.
 
-**Verification:** all 55 tests passed on Windows with Python 3.13.5. A fresh Unix installation has not yet been verified.
+**Verification:** all 64 tests passed on Windows with Python 3.13.5 (two dependency deprecation warnings). The updated version has not yet been independently verified on Unix.
 
 ## Design Decisions
 
@@ -259,7 +261,7 @@ Coverage includes successful CRUD operations, case-insensitive lookup and duplic
 
 ### Assumptions and scope
 
-- VIN is the natural primary key, supplied by the client on creation rather than generated by the server.
+- VIN is the primary key. On POST, `VehicleCreate` generates a UUID-based identifier if VIN is omitted; client-supplied VINs are also supported. Generated identifiers are synthetic application identifiers, not manufacturer-issued VINs. PostgreSQL enforces case-insensitive uniqueness.
 - VIN is immutable; a PUT request replaces the other attributes and requires a matching VIN in its body.
 - VIN validation checks for a nonempty string rather than enforcing the full international VIN format.
 - Supabase provides managed PostgreSQL hosting but the application does not depend on Supabase-specific APIs.

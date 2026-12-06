@@ -1,27 +1,42 @@
-from fastapi import Request
+
+import json
+
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from fastapi import FastAPI, HTTPException, Response
 from psycopg.errors import UniqueViolation
-from models import Vehicle
+
+from models import Vehicle, VehicleCreate
 import repository
+
 
 app = FastAPI(
     title="Vehicle Management API",
     description="REST API for managing vehicle records",
     version="1.0.0"
 )
+
+
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(
     request: Request,
     exc: RequestValidationError
 ):
     errors = exc.errors()
+    status_code = 422
 
-    status_code = 400 if any(
+    if request.method in ("POST", "PUT"):
+        try:
+            body = await request.body()
+            json.loads(body)
+        except (ValueError, UnicodeError):
+            status_code = 400
+
+    if any(
         error["type"] == "json_invalid"
         for error in errors
-    ) else 422
+    ):
+        status_code = 400
 
     return JSONResponse(
         status_code=status_code,
@@ -36,6 +51,7 @@ async def validation_exception_handler(
             ]
         }
     )
+
 
 @app.get("/vehicle", response_model=list[Vehicle])
 def get_all_vehicles():
@@ -56,7 +72,7 @@ def get_vehicle(vin: str):
 
 
 @app.post("/vehicle", status_code=201, response_model=Vehicle)
-def create_vehicle(vehicle: Vehicle):
+def create_vehicle(vehicle: VehicleCreate):
     try:
         return repository.create_vehicle(vehicle)
     except UniqueViolation:

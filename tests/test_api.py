@@ -224,3 +224,140 @@ def test_invalid_update(client, created_vehicle):
 
     assert retrieved.status_code == 200
     assert retrieved.json()["horsepower"] == created_vehicle["horsepower"]
+
+# Regression tests
+
+
+@pytest.fixture
+def generated_vehicles(client, vehicle_data):
+    payload = vehicle_data.copy()
+    del payload["vin"]
+    generated_vins = []
+
+    def create():
+        response = client.post("/vehicle", json=payload)
+
+        if response.status_code == 201:
+            vin = response.json().get("vin")
+            if vin:
+                generated_vins.append(vin)
+
+        return response
+
+    yield create
+
+    for vin in generated_vins:
+        repository.delete_vehicle(vin)
+
+
+def test_create_without_vin(generated_vehicles):
+    response = generated_vehicles()
+
+    assert response.status_code == 201
+    assert isinstance(response.json()["vin"], str)
+    assert len(response.json()["vin"]) > 0
+
+
+def test_generated_vins_are_unique(generated_vehicles):
+    first = generated_vehicles()
+    second = generated_vehicles()
+
+    assert first.status_code == 201
+    assert second.status_code == 201
+
+    assert first.json()["vin"].lower() != second.json()["vin"].lower()
+
+
+def test_get_generated_vehicle(client, generated_vehicles):
+    created = generated_vehicles()
+
+    assert created.status_code == 201
+
+    vin = created.json()["vin"]
+    response = client.get(f"/vehicle/{vin}")
+
+    assert response.status_code == 200
+    assert response.json()["vin"] == vin
+
+
+def test_update_generated_vehicle(client, generated_vehicles):
+    created = generated_vehicles()
+
+    assert created.status_code == 201
+
+    vehicle = created.json()
+    vin = vehicle["vin"]
+    vehicle["purchase_price"] = "25000.00"
+
+    response = client.put(f"/vehicle/{vin}", json=vehicle)
+
+    assert response.status_code == 200
+    assert response.json()["vin"] == vin
+    assert Decimal(response.json()["purchase_price"]) == Decimal("25000.00")
+
+    retrieved = client.get(f"/vehicle/{vin}")
+
+    assert retrieved.status_code == 200
+    assert Decimal(retrieved.json()["purchase_price"]) == Decimal("25000.00")
+
+
+def test_delete_generated_vehicle(client, generated_vehicles):
+    created = generated_vehicles()
+
+    assert created.status_code == 201
+
+    vin = created.json()["vin"]
+    response = client.delete(f"/vehicle/{vin}")
+
+    assert response.status_code == 204
+    assert response.content == b""
+    assert client.get(f"/vehicle/{vin}").status_code == 404
+
+
+def test_plain_text_post(client):
+    response = client.post(
+        "/vehicle",
+        content="This is not JSON",
+        headers={"Content-Type": "text/plain"}
+    )
+
+    assert response.status_code == 400
+    assert "detail" in response.json()
+
+
+def test_plain_text_put(client, created_vehicle):
+    response = client.put(
+        f"/vehicle/{created_vehicle['vin']}",
+        content="This is not JSON",
+        headers={"Content-Type": "text/plain"}
+    )
+
+    assert response.status_code == 400
+    assert "detail" in response.json()
+
+
+def test_horsepower_integer_overflow(client, vehicle_data):
+    vehicle_data["horsepower"] = 2147483648
+
+    response = client.post("/vehicle", json=vehicle_data)
+
+    assert response.status_code == 422
+    assert "detail" in response.json()
+
+
+def test_horsepower_integer_overflow_update(client, created_vehicle):
+    updated = created_vehicle.copy()
+    updated["horsepower"] = 2147483648
+
+    response = client.put(
+        f"/vehicle/{created_vehicle['vin']}",
+        json=updated
+    )
+
+    assert response.status_code == 422
+
+    retrieved = client.get(f"/vehicle/{created_vehicle['vin']}")
+
+    assert retrieved.status_code == 200
+    assert retrieved.json()["horsepower"] == created_vehicle["horsepower"]
+
