@@ -8,7 +8,7 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-REST_API-009688?style=flat-square&logo=fastapi&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Database-4169E1?style=flat-square&logo=postgresql&logoColor=white)
 ![Supabase](https://img.shields.io/badge/Supabase-Hosting-3FCF8E?style=flat-square&logo=supabase&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-64_passed_locally-2EA44F?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-125_passed_Windows_and_Linux-2EA44F?style=flat-square)
 
 [Overview](#overview) · [Quick Start](#quick-start) · [API Reference](#api-reference) · [Testing](#testing) · [Design Decisions](#design-decisions)
 
@@ -27,7 +27,7 @@ A lightweight backend for creating, retrieving, updating, and deleting vehicle r
 | 🔒 Data integrity | Case-insensitive VIN uniqueness and parameterized SQL |
 | 💵 Monetary precision | Python `Decimal` and PostgreSQL `NUMERIC` |
 | 🛡️ Input validation | Pydantic with structured JSON errors |
-| 🧪 Automated testing | 33 unit tests and 31 component tests |
+| 🧪 Automated testing | 58 unit tests and 67 component tests |
 | 📖 API documentation | Interactive Swagger UI and OpenAPI specification |
 
 ## Architecture
@@ -41,7 +41,7 @@ flowchart TD
     E --> F[(PostgreSQL)]
 ```
 
-HTTP handling, validation, SQL operations, and connection management are separated to make the service easier to maintain and test.
+HTTP handling, validation, SQL operations, and connection management are separated to make the service easier to maintain and test. `VehicleAttributes` contains shared validation, `VehicleCreate` defines POST input, and `Vehicle` defines complete records for PUT and responses. Invalid inputs are rejected before SQL execution.
 
 <details>
 <summary><strong>📁 Project structure</strong></summary>
@@ -75,7 +75,7 @@ vehicle-management-api/
 ```bash
 git clone https://github.com/ciskander2/vehicle-management-api.git
 cd vehicle-management-api
-python3 -m venv .venv
+python3.13 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 cp .env.example .env
@@ -138,7 +138,7 @@ For development, add `--reload` to the Uvicorn command.
 | `PUT` | `/vehicle/{vin}` | Replace vehicle attributes | `200 OK` |
 | `DELETE` | `/vehicle/{vin}` | Delete a vehicle | `204 No Content` |
 
-On POST, omitting `vin` generates a 32-character uppercase UUID-based identifier, returned in the created record. A nonempty client-supplied VIN is also accepted. VIN lookups are case-insensitive. An empty collection returns `[]`; successful deletion returns no response body.
+POST accepts the seven vehicle attributes without `vin`. The server assigns a 17-character uppercase hexadecimal identifier and returns it in the created record. Client-supplied VINs on POST are rejected with `422`. VIN lookups are case-insensitive. An empty collection returns `[]`; successful deletion returns no response body.
 
 ### Example request
 
@@ -146,7 +146,6 @@ Save the following as `vehicle.json` if you want to try the command-line example
 
 ```json
 {
-  "vin": "1HGCM82633A004352",
   "manufacturer_name": "Honda",
   "description": "Four-door sedan",
   "horsepower": 192,
@@ -157,27 +156,31 @@ Save the following as `vehicle.json` if you want to try the command-line example
 }
 ```
 
-To test server-assigned identifiers, omit the `vin` property from the example JSON and POST it. Use the returned VIN in subsequent URLs and include it in the PUT body. The workflow below uses a supplied VIN for reproducibility.
+The server returns the assigned VIN in its `201 Created` response. Use that identifier in subsequent URLs and include it in the PUT body.
 
-### Try the complete CRUD workflow
+### Try the complete CRUD workflow (Unix shell)
 
 ```bash
-# Create
-curl -i -X POST http://localhost:8001/vehicle \
-  -H 'Content-Type: application/json' -d @vehicle.json
+# Create; save the returned complete vehicle for subsequent requests
+curl --fail -sS -X POST http://localhost:8001/vehicle \
+  -H 'Content-Type: application/json' -d @vehicle.json -o created.json
+
+# Extract the assigned VIN using Python (no jq dependency)
+VIN=$(python -c 'import json; print(json.load(open("created.json"))["vin"])')
 
 # List all vehicles
 curl -i http://localhost:8001/vehicle
 
-# Retrieve a vehicle (case-insensitive VIN)
-curl -i http://localhost:8001/vehicle/1hgcm82633a004352
+# Retrieve the created vehicle
+curl -i "http://localhost:8001/vehicle/$VIN"
 
-# Update: edit vehicle.json first, keeping the same VIN
-curl -i -X PUT http://localhost:8001/vehicle/1HGCM82633A004352 \
-  -H 'Content-Type: application/json' -d @vehicle.json
+# Update the price while retaining the assigned VIN
+python -c 'import json; d=json.load(open("created.json")); d["purchase_price"]="26000.00"; json.dump(d, open("updated.json", "w"))'
+curl -i -X PUT "http://localhost:8001/vehicle/$VIN" \
+  -H 'Content-Type: application/json' -d @updated.json
 
 # Delete
-curl -i -X DELETE http://localhost:8001/vehicle/1HGCM82633A004352
+curl -i -X DELETE "http://localhost:8001/vehicle/$VIN"
 ```
 
 Alternatively, execute all five operations from Swagger UI.
@@ -186,7 +189,7 @@ Alternatively, execute all five operations from Swagger UI.
 
 | Attribute | PostgreSQL type | Validation |
 | --- | --- | --- |
-| `vin` | `TEXT` | Optional on POST (generated if omitted); required on PUT; nonempty and unique ignoring case |
+| `vin` | `TEXT` | Server-assigned on POST; required on PUT; 1–17 ASCII alphanumeric characters; unique ignoring case |
 | `manufacturer_name` | `TEXT` | Required, nonempty |
 | `description` | `TEXT` | Required, nonempty |
 | `horsepower` | `INTEGER` | Integer from 0 to 2,147,483,647 |
@@ -195,15 +198,16 @@ Alternatively, execute all five operations from Swagger UI.
 | `purchase_price` | `NUMERIC(12,2)` | Nonnegative, up to 12 digits and 2 decimal places |
 | `fuel_type` | `TEXT` | Required, nonempty |
 
-All attributes except VIN on POST are required; explicit null values are rejected. Surrounding whitespace is stripped from strings, and unexpected fields are rejected. Purchase prices are serialized as JSON strings to preserve decimal precision.
+All seven descriptive attributes are required on POST and PUT; PUT also requires the existing VIN. Explicit null values and unexpected fields are rejected. Surrounding whitespace is stripped from strings. Descriptive text must be valid UTF-8 and cannot contain NUL characters (`\u0000`). VIN path parameters are restricted to 1–17 ASCII alphanumeric characters. Purchase prices are serialized as JSON strings to preserve decimal precision.
 
 ## Error Handling
 
 | Status | Scenario |
 | --- | --- |
-| `400 Bad Request` | Unparseable request body, including malformed JSON and non-JSON plain text |
+| `400 Bad Request` | Unparseable or empty request body, malformed JSON, non-JSON plain text, or a JSON value that is not an object |
 | `404 Not Found` | Requested vehicle does not exist |
-| `422 Unprocessable Entity` | Invalid attributes, duplicate VIN, or URL/body VIN mismatch |
+| `422 Unprocessable Entity` | Invalid or missing attributes, supplied VIN on POST, invalid VIN path parameter, or URL/body VIN mismatch |
+| `503 Service Unavailable` | Five consecutive identifier allocation collisions |
 
 Example validation error (`422`):
 
@@ -225,9 +229,9 @@ Malformed JSON produces a similar structured error with type `json_invalid` and 
 
 | Suite | Tests | Scope |
 | --- | ---: | --- |
-| Unit | 33 | Vehicle models and validation |
-| Component | 31 | HTTP endpoints and PostgreSQL persistence |
-| **Total** | **64** | **All passed during development** |
+| Unit | 58 | Vehicle models, validation and identifier generation |
+| Component | 67 | HTTP endpoints, PostgreSQL persistence and selected mocked failure paths |
+| **Total** | **125** | **All passed on Windows and Ubuntu Linux** |
 
 ```bash
 # Run everything
@@ -240,17 +244,26 @@ python -m pytest tests/test_models.py -v
 python -m pytest tests/test_api.py -v
 ```
 
-Component tests use FastAPI's TestClient, so a separately running Uvicorn server is unnecessary. They require an initialized PostgreSQL database and valid `DATABASE_URL`. Tests generate randomized VINs and clean up their own records. Use a dedicated test database, not production data.
+Component tests use FastAPI's TestClient, so a separately running Uvicorn server is unnecessary. They require an initialized PostgreSQL database and valid `DATABASE_URL`. Tests obtain server-generated VINs and clean up their own records. Selected tests use pytest monkeypatch to force collisions and verify that invalid input never reaches the repository. Use a dedicated test database, not production data.
 
-Coverage includes successful CRUD operations, case-insensitive lookup and duplicate rejection, invalid payloads, malformed JSON, missing records, VIN mismatches, server-generated identifiers and their uniqueness, CRUD with generated identifiers, unparseable plain-text requests, integer overflow rejection, and preservation of records after rejected updates.
+Coverage includes all CRUD operations, case-insensitive lookup/update/delete, server-assigned identifiers, collision retries and exhaustion, rejection of client-assigned VINs, unsafe and oversized VINs, malformed and non-object JSON, missing records and attributes, NUL and Unicode validation, integer overflow and boundary values, and preservation of records after rejected updates.
 
-**Verification:** all 64 tests passed on Windows with Python 3.13.5 (two dependency deprecation warnings). The updated version has not yet been independently verified on Unix.
+**Verification:** Python 3.13.5 was used on both platforms with the configured Supabase PostgreSQL database.
+
+| Environment | Result | Runtime |
+| --- | --- | --- |
+| Windows | 125 passed, 2 dependency deprecation warnings | 63.41 s |
+| Ubuntu 22.04 (WSL 2) | 125 passed, 1 dependency deprecation warning | 65.73 s |
+
+The Linux environment was installed using uv with Python 3.13.5; uv is not an application dependency. A localhost smoke test also returned HTTP 200 and an empty JSON array. These results describe the tested development environment, not an independent fresh database installation.
 
 ## Design Decisions
 
 | Decision | Rationale |
 | --- | --- |
-| FastAPI + Pydantic | Typed request models, validation, and generated API documentation |
+| FastAPI + Pydantic | Typed request models, validation before database operations, and generated API documentation |
+| Separate creation and complete vehicle models | POST cannot accept a VIN; PUT and responses include the assigned identifier |
+| Server-assigned VIN with bounded retries | Generates a synthetic identifier and retries up to five times on database uniqueness violations |
 | PostgreSQL | Durable storage, transactional guarantees, and relational constraints |
 | Repository pattern | Keeps HTTP handling separate from persistence logic |
 | Unique index on `LOWER(vin)` | Enforces case-insensitive uniqueness even during concurrent inserts |
@@ -261,9 +274,10 @@ Coverage includes successful CRUD operations, case-insensitive lookup and duplic
 
 ### Assumptions and scope
 
-- VIN is the primary key. On POST, `VehicleCreate` generates a UUID-based identifier if VIN is omitted; client-supplied VINs are also supported. Generated identifiers are synthetic application identifiers, not manufacturer-issued VINs. PostgreSQL enforces case-insensitive uniqueness.
+- VIN is the primary key. `VehicleCreate` validates the seven supplied attributes; the POST handler generates a VIN using `uuid4().hex[:17].upper()` and constructs a complete `Vehicle` before insertion. PostgreSQL enforces case-insensitive uniqueness; the handler retries on uniqueness violations up to five attempts.
 - VIN is immutable; a PUT request replaces the other attributes and requires a matching VIN in its body.
-- VIN validation checks for a nonempty string rather than enforcing the full international VIN format.
+- Generated VINs are 17-character synthetic application identifiers, not manufacturer-issued VINs. The API accepts only 1–17 ASCII alphanumeric characters for existing VINs and does not enforce international VIN check-digit or manufacturer rules.
+- Request bodies that cannot represent a vehicle object return 400; JSON objects with invalid attributes return 422. This is the chosen interpretation of the exercise’s error classification.
 - Supabase provides managed PostgreSQL hosting but the application does not depend on Supabase-specific APIs.
 - The service is intended for local evaluation; authentication and authorization are not implemented.
 

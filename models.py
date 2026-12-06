@@ -1,16 +1,20 @@
+
 from uuid import uuid4
 from datetime import date
 from decimal import Decimal
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 
 
-class Vehicle(BaseModel):
+def generate_vin() -> str:
+    return uuid4().hex[:17].upper()
+
+
+class VehicleAttributes(BaseModel):
     model_config = ConfigDict(
         str_strip_whitespace=True,
         extra="forbid"
     )
 
-    vin: str = Field(min_length=1)
     manufacturer_name: str = Field(min_length=1)
     description: str = Field(min_length=1)
     horsepower: int = Field(
@@ -31,9 +35,36 @@ class Vehicle(BaseModel):
     )
     fuel_type: str = Field(min_length=1)
 
+    @field_validator(
+        "manufacturer_name",
+        "description",
+        "model_name",
+        "fuel_type"
+    )
+    @classmethod
+    def reject_null_characters(cls, value: str) -> str:
+        if "\x00" in value:
+            raise ValueError(
+                "Text fields cannot contain null characters"
+            )
 
-class VehicleCreate(Vehicle):
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError:
+            raise ValueError(
+                "Text fields must contain valid UTF-8 characters"
+            )
+
+        return value
+
+
+class VehicleCreate(VehicleAttributes):
+    pass
+
+
+class Vehicle(VehicleAttributes):
     vin: str = Field(
-        default_factory=lambda: uuid4().hex.upper(),
-        min_length=1
+        min_length=1,
+        max_length=17,
+        pattern=r"^[A-Za-z0-9]+$"
     )

@@ -1,12 +1,13 @@
 
 import json
+from typing import Annotated
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Request, Response, Path
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from psycopg.errors import UniqueViolation
 
-from models import Vehicle, VehicleCreate
+from models import Vehicle, VehicleCreate, generate_vin
 import repository
 
 
@@ -15,6 +16,16 @@ app = FastAPI(
     description="REST API for managing vehicle records",
     version="1.0.0"
 )
+
+
+VINPath = Annotated[
+    str,
+    Path(
+        min_length=1,
+        max_length=17,
+        pattern=r"^[A-Za-z0-9]+$"
+    )
+]
 
 
 @app.exception_handler(RequestValidationError)
@@ -28,7 +39,11 @@ async def validation_exception_handler(
     if request.method in ("POST", "PUT"):
         try:
             body = await request.body()
-            json.loads(body)
+            parsed_body = json.loads(body)
+
+            if not isinstance(parsed_body, dict):
+                status_code = 400
+
         except (ValueError, UnicodeError):
             status_code = 400
 
@@ -59,7 +74,7 @@ def get_all_vehicles():
 
 
 @app.get("/vehicle/{vin}", response_model=Vehicle)
-def get_vehicle(vin: str):
+def get_vehicle(vin: VINPath):
     vehicle = repository.get_vehicle(vin)
 
     if vehicle is None:
@@ -73,17 +88,26 @@ def get_vehicle(vin: str):
 
 @app.post("/vehicle", status_code=201, response_model=Vehicle)
 def create_vehicle(vehicle: VehicleCreate):
-    try:
-        return repository.create_vehicle(vehicle)
-    except UniqueViolation:
-        raise HTTPException(
-            status_code=422,
-            detail="A vehicle with this VIN already exists"
+    for _ in range(5):
+        new_vehicle = Vehicle(
+            vin=generate_vin(),
+            **vehicle.model_dump()
         )
+
+        try:
+            return repository.create_vehicle(new_vehicle)
+
+        except UniqueViolation:
+            continue
+
+    raise HTTPException(
+        status_code=503,
+        detail="Unable to allocate a unique vehicle identifier"
+    )
 
 
 @app.put("/vehicle/{vin}", response_model=Vehicle)
-def update_vehicle(vin: str, vehicle: Vehicle):
+def update_vehicle(vin: VINPath, vehicle: Vehicle):
     if vin.lower() != vehicle.vin.lower():
         raise HTTPException(
             status_code=422,
@@ -102,7 +126,7 @@ def update_vehicle(vin: str, vehicle: Vehicle):
 
 
 @app.delete("/vehicle/{vin}", status_code=204)
-def delete_vehicle(vin: str):
+def delete_vehicle(vin: VINPath):
     deleted = repository.delete_vehicle(vin)
 
     if not deleted:
