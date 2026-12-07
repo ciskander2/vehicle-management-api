@@ -1,0 +1,22 @@
+# Local PostgreSQL for development and tests:  docker compose up -d
+# The schema is applied automatically the first time the volume is created.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: vehicle
+      POSTGRES_PASSWORD: vehicle
+      POSTGRES_DB: vehicle
+    ports:
+      - "5433:5432"   # host port 5433 so it never clashes with a Postgres already on 5432
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vehicle -d vehicle"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  pgdata:

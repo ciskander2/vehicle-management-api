@@ -11,7 +11,7 @@ import repository
 
 
 @pytest.fixture
-def client():
+def client(database_schema):
     with TestClient(app) as test_client:
         yield test_client
 
@@ -223,15 +223,55 @@ def test_generated_vins_are_unique(create_test_vehicle):
     assert first.json()["vin"].lower() != second.json()["vin"].lower()
 
 
+def test_client_supplied_vin_is_used(create_test_vehicle, vehicle_data):
+    vehicle_data["vin"] = "1HGCM82633A004352"
+
+    response = create_test_vehicle(vehicle_data)
+
+    assert response.status_code == 201
+    assert response.json()["vin"] == "1HGCM82633A004352"
+
+
+def test_short_client_supplied_vin_is_used(create_test_vehicle, vehicle_data):
+    vehicle_data["vin"] = "ABC123"
+
+    response = create_test_vehicle(vehicle_data)
+
+    assert response.status_code == 201
+    assert response.json()["vin"] == "ABC123"
+
+
+@pytest.mark.parametrize("vin", ["1HGCM82633A004352", "1hgcm82633a004352"])
+def test_duplicate_client_vin_conflicts_case_insensitively(
+    client, create_test_vehicle, vehicle_data, vin
+):
+    first = dict(vehicle_data, vin="1HGCM82633A004352")
+    assert create_test_vehicle(first).status_code == 201
+
+    duplicate = dict(vehicle_data, vin=vin, description="Duplicate")
+    response = client.post("/vehicle", json=duplicate)
+
+    assert response.status_code == 409
+    assert response.json()["detail"][0]["type"] == "duplicate_vin"
+
+    # The original record is untouched.
+    original = client.get("/vehicle/1HGCM82633A004352").json()
+    assert original["description"] == vehicle_data["description"]
+
+
 @pytest.mark.parametrize("vin", [
-    "1HGCM82633A004352",
     "A/B",
     "..",
     "İ",
+    "A" * 18,
     "A" * 3000,
-    ""
+    "A B",
+    "",
+    "AB\nC",
+    None,
+    12345,
 ])
-def test_client_supplied_vin_rejected(client, vehicle_data, vin):
+def test_invalid_client_supplied_vin_rejected(client, vehicle_data, vin):
     vehicle_data["vin"] = vin
 
     response = client.post("/vehicle", json=vehicle_data)
@@ -510,13 +550,36 @@ def test_invalid_vin_on_update(client, created_vehicle, vin):
 @pytest.mark.parametrize("vin", [
     "A" * 18,
     "A_B",
-    "%C4%B0"
+    "%C4%B0",
+    "%00",
 ])
-def test_invalid_vin_path(client, vin):
-    response = client.get(f"/vehicle/{vin}")
+def test_impossible_vin_in_path_is_not_found(client, vin):
+    for method in (client.get, client.delete):
+        response = method(f"/vehicle/{vin}")
+        assert response.status_code == 404
+        assert response.json()["detail"][0]["type"] == "not_found"
 
-    assert response.status_code == 422
-    assert "detail" in response.json()
+
+def test_error_bodies_share_one_shape(client):
+    responses = [
+        client.get("/vehicle/DOESNOTEXIST"),          # 404 from a route
+        client.get("/no-such-route"),                 # 404 from the framework
+        client.post("/vehicle", json={}),             # 422
+        client.post("/vehicle", content="{",          # 400
+                    headers={"Content-Type": "application/json"}),
+    ]
+
+    assert [r.status_code for r in responses] == [404, 404, 422, 400]
+    for response in responses:
+        for error in response.json()["detail"]:
+            assert set(error) == {"location", "message", "type"}
+
+
+def test_model_year_allows_next_year_only(client, vehicle_data):
+    from datetime import date
+
+    vehicle_data["model_year"] = date.today().year + 2
+    assert client.post("/vehicle", json=vehicle_data).status_code == 422
 
 
 def test_valid_unicode_description(create_test_vehicle, vehicle_data):
@@ -535,101 +598,3 @@ def test_maximum_horsepower(create_test_vehicle, vehicle_data):
 
     assert response.status_code == 201
     assert response.json()["horsepower"] == 2147483647
-
-
-# Legacy VIN compatibility regression tests
-
-
-@pytest.fixture
-def legacy_vehicle(vehicle_data):
-    vin = uuid4().hex.upper()
-
-    vehicle = Vehicle(
-        vin=vin,
-        **vehicle_data
-    )
-
-    repository.create_vehicle(vehicle)
-
-    try:
-        yield vehicle.model_dump(mode="json")
-    finally:
-        repository.delete_vehicle(vin)
-
-
-def test_legacy_vehicle_crud(client, legacy_vehicle):
-    vin = legacy_vehicle["vin"]
-
-    assert len(vin) == 32
-
-    # Verify the legacy vehicle appears in the collection.
-    response = client.get("/vehicle")
-
-    assert response.status_code == 200
-    assert any(
-        vehicle["vin"] == vin
-        for vehicle in response.json()
-    )
-
-    # Retrieve the legacy vehicle using its original VIN.
-    response = client.get(f"/vehicle/{vin}")
-
-    assert response.status_code == 200
-    assert response.json()["vin"] == vin
-
-    # Verify case-insensitive retrieval.
-    response = client.get(f"/vehicle/{vin.lower()}")
-
-    assert response.status_code == 200
-    assert response.json()["vin"] == vin
-
-    # Update the legacy vehicle.
-    updated = legacy_vehicle.copy()
-    updated["description"] = "Updated legacy vehicle"
-
-    response = client.put(
-        f"/vehicle/{vin.lower()}",
-        json=updated
-    )
-
-    assert response.status_code == 200
-    assert response.json()["vin"] == vin
-    assert response.json()["description"] == "Updated legacy vehicle"
-
-    # Verify the update persisted.
-    response = client.get(f"/vehicle/{vin}")
-
-    assert response.status_code == 200
-    assert response.json()["description"] == "Updated legacy vehicle"
-
-    # Delete the legacy vehicle.
-    response = client.delete(f"/vehicle/{vin.lower()}")
-
-    assert response.status_code == 204
-    assert response.content == b""
-
-    # Verify deletion.
-    response = client.get(f"/vehicle/{vin}")
-
-    assert response.status_code == 404
-
-
-def test_post_rejects_legacy_vin(client, vehicle_data):
-    vehicle_data["vin"] = uuid4().hex.upper()
-
-    response = client.post("/vehicle", json=vehicle_data)
-
-    assert response.status_code == 422
-    assert "detail" in response.json()
-
-
-@pytest.mark.parametrize("vin", [
-    "A" * 31,
-    "A" * 33,
-    "G" * 32
-])
-def test_invalid_legacy_vin_path(client, vin):
-    response = client.get(f"/vehicle/{vin}")
-
-    assert response.status_code == 422
-    assert "detail" in response.json()

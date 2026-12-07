@@ -1,15 +1,18 @@
 import os
+
 import psycopg
 from dotenv import load_dotenv
 from psycopg.rows import dict_row
 
 load_dotenv()
 
-DATABASE_URL = os.getenv("DATABASE_URL")
-
 
 def get_connection():
-    return psycopg.connect(
-        DATABASE_URL,
-        row_factory=dict_row
-    )
+    # Read at call time so tests (or a shell) can point at another database.
+    url = os.getenv("DATABASE_URL")
+    if not url:
+        raise RuntimeError(
+            "DATABASE_URL is not set. Copy .env.example to .env "
+            "(see the README) or export it in your shell."
+        )
+    return psycopg.connect(url, row_factory=dict_row)

@@ -122,12 +122,27 @@ def test_valid_creation_without_vin(valid_creation_data):
 
     assert vehicle.manufacturer_name == "Honda"
     assert vehicle.horsepower == 192
-    assert "vin" not in vehicle.model_dump()
 
 
-def test_creation_rejects_client_vin(valid_vehicle):
+def test_creation_accepts_client_vin(valid_vehicle):
+    vehicle = VehicleCreate(**valid_vehicle)
+
+    assert vehicle.vin == valid_vehicle["vin"]
+    assert "vin" in vehicle.model_fields_set
+
+
+def test_creation_without_vin_generates_one(valid_creation_data):
+    vehicle = VehicleCreate(**valid_creation_data)
+
+    assert len(vehicle.vin) == 17
+    assert "vin" not in vehicle.model_fields_set
+
+
+def test_creation_rejects_null_vin(valid_creation_data):
+    valid_creation_data["vin"] = None
+
     with pytest.raises(ValidationError):
-        VehicleCreate(**valid_vehicle)
+        VehicleCreate(**valid_creation_data)
 
 
 def test_generated_vin_format():
@@ -221,41 +236,50 @@ def test_maximum_vin_length_accepted(valid_vehicle):
     assert len(vehicle.vin) == 17
 
 
-# Legacy VIN compatibility tests
+# VIN format tests
 
 
 @pytest.mark.parametrize("vin", [
     "A",
     "ABC123",
     "1HGCM82633A004352",
-    "A" * 32,
-    "a" * 32,
-    "0123456789ABCDEF0123456789abcdef"
+    "1hgcm82633a004352",
 ])
-def test_compatible_vin_formats(valid_vehicle, vin):
+def test_accepted_vin_formats(valid_vehicle, vin):
     valid_vehicle["vin"] = vin
 
-    vehicle = Vehicle(**valid_vehicle)
-
-    assert vehicle.vin == vin
+    assert Vehicle(**valid_vehicle).vin == vin
+    assert VehicleCreate(**valid_vehicle).vin == vin
 
 
 @pytest.mark.parametrize("vin", [
     "A" * 18,
-    "A" * 31,
-    "A" * 33,
-    "G" * 32,
-    "A" * 31 + "/"
+    "A" * 32,
+    "AB-C",
+    "AB\nC",
 ])
-def test_invalid_legacy_vin_formats(valid_vehicle, vin):
+def test_rejected_vin_formats(valid_vehicle, vin):
     valid_vehicle["vin"] = vin
 
     with pytest.raises(ValidationError):
         Vehicle(**valid_vehicle)
-
-
-def test_creation_rejects_legacy_vin(valid_creation_data):
-    valid_creation_data["vin"] = "A" * 32
-
     with pytest.raises(ValidationError):
-        VehicleCreate(**valid_creation_data)
+        VehicleCreate(**valid_vehicle)
+
+
+def test_model_year_upper_bound_is_next_year(valid_vehicle):
+    from datetime import date
+
+    valid_vehicle["model_year"] = date.today().year + 1
+    Vehicle(**valid_vehicle)
+
+    valid_vehicle["model_year"] = date.today().year + 2
+    with pytest.raises(ValidationError):
+        Vehicle(**valid_vehicle)
+
+
+def test_vin_surrounding_whitespace_is_stripped(valid_vehicle):
+    valid_vehicle["vin"] = "  ABC123 \n"
+
+    assert Vehicle(**valid_vehicle).vin == "ABC123"
+    assert VehicleCreate(**valid_vehicle).vin == "ABC123"
