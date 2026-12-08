@@ -2,6 +2,13 @@
 
 A small CRUD service for vehicle records, built with FastAPI and PostgreSQL.
 
+- Five REST endpoints to create, list, read, replace and delete vehicles, identified by VIN
+- Strict input validation and one consistent JSON error format (400, 404, 409, 422, 503)
+- Case-insensitive VIN uniqueness, enforced by the database
+- Local PostgreSQL via Docker Compose, with unit and component tests in pytest
+
+**Contents:** [Quick start](#quick-start) · [Tests](#tests) · [API](#api) · [Assumptions and decisions](#assumptions-and-decisions) · [Design](#design)
+
 ## Quick start
 
 Requires Python 3.11+ and either Docker or any PostgreSQL instance.
@@ -103,7 +110,7 @@ All fields are required except `vin` on `POST`. Nulls and unknown fields are rej
 
 ### The VIN on `POST`
 
-The spec says the VIN identifies a vehicle *and* that the system assigns the identifier. This service supports both readings:
+The challenge description says the VIN identifies a vehicle *and* that the system assigns the identifier. This service supports both readings:
 
 - **Send a `vin`** and it is used as the identifier. If a vehicle with that VIN already exists (in any letter case) the response is `409 Conflict`.
 - **Omit `vin`** and the server generates a 17-character uppercase hex identifier.
@@ -128,6 +135,17 @@ Every error body has the same shape:
 
 `location` is empty for errors that aren't about a specific field.
 
+## Assumptions and decisions
+
+The challenge description leaves a few things open. These are the choices made, so a reviewer can judge them quickly.
+
+- **VIN on `POST`:** the description says both that the VIN identifies a vehicle and that the system assigns the identifier, so `POST` accepts an optional `vin` and generates one if it is omitted (details above).
+- **Duplicate VIN returns `409`:** the description names only 400 and 422. A duplicate is a conflict with existing data, not an invalid request, and a distinct status lets a client tell the two apart. To use `422` instead, change the status code in `create_vehicle` in `main.py`.
+- **Lenient VIN format (1–17 letters/digits):** the description does not define a format, and a strict one would reject short sample identifiers. Real VINs are exactly 17 characters and never contain I, O or Q; tighten `VIN_PATTERN` in `models.py` for that.
+- **Malformed vs invalid:** a body that is not a JSON object at all is `400`; a JSON object with bad or missing fields is `422`.
+- **Money as a string:** `purchase_price` is sent and returned as a JSON string so it is never rounded as a float.
+- **Connection per request:** simple and correct for this scope; a connection pool is the first thing to add for real traffic.
+
 ## Design
 
 ```
@@ -144,7 +162,6 @@ tests/         test_models.py (unit, no DB) and test_api.py (component, needs Po
 - **Validation happens before SQL**: invalid input never reaches the repository.
 - **400 vs 422**: a custom handler returns 400 when the body isn't a JSON object and 422 when it is but is invalid.
 - **Money** is `Decimal` in Python and `NUMERIC(12,2)` in PostgreSQL.
-- The VIN format is intentionally lenient (see the comment in `models.py`); real VINs are exactly 17 characters without I, O or Q. Tighten `VIN_PATTERN` for stricter validation.
 
 ## Not included
 
