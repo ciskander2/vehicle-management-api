@@ -9,8 +9,8 @@ Requires Python 3.11+ and either Docker or any PostgreSQL instance.
 **macOS / Linux**
 
 ```bash
-git clone https://github.com/ciskander2/vehicle-management-api.git
-cd vehicle-management-api
+git clone https://github.com/ciskander2/vehicle-management-api-3.git
+cd vehicle-management-api-3
 
 docker compose up -d                  # PostgreSQL on :5433, schema applied automatically
 python3 -m venv .venv && source .venv/bin/activate
@@ -23,8 +23,8 @@ python -m uvicorn main:app --port 8001
 **Windows (Command Prompt)**
 
 ```bat
-git clone https://github.com/ciskander2/vehicle-management-api.git
-cd vehicle-management-api
+git clone https://github.com/ciskander2/vehicle-management-api-3.git
+cd vehicle-management-api-3
 
 docker compose up -d
 py -3 -m venv .venv
